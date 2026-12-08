@@ -83,12 +83,12 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1 from public.conversation_members cm
     where cm.conversation_id = p_conversation_id and cm.user_id = auth.uid()
   );
-$;
+$$;
 revoke all on function public.booknest_is_member(uuid) from public;
 grant execute on function public.booknest_is_member(uuid) to authenticated;
 
@@ -125,7 +125,7 @@ declare
   new_token text;
 begin
   if auth.uid() is null then raise exception 'Please sign in first'; end if;
-  new_token := encode(extensions.gen_random_bytes(24), 'hex');
+  new_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
   insert into public.booknest_invites(token, created_by, expires_at)
   values(new_token, auth.uid(), now() + interval '24 hours');
   return new_token;
