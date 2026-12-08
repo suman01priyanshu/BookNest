@@ -48,7 +48,7 @@ as $$
 declare
   chosen_username text;
 begin
-  chosen_username := coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1));
+  chosen_username := coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1), 'guest_' || substr(new.id::text, 1, 8));
   chosen_username := regexp_replace(lower(chosen_username), '[^a-z0-9_]', '', 'g');
   if char_length(chosen_username) < 3 then chosen_username := 'user_' || substr(new.id::text, 1, 8); end if;
   insert into public.profiles(id, username, display_name)
