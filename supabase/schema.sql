@@ -175,3 +175,64 @@ begin
     alter publication supabase_realtime add table public.messages;
   end if;
 end $$;
+
+
+-- BookNest media, message expiry, and sender deletion upgrades.
+-- Re-running this section is safe.
+
+alter table public.messages alter column body drop not null;
+alter table public.messages add column if not exists attachment_path text;
+alter table public.messages add column if not exists attachment_type text;
+alter table public.messages add column if not exists expires_at timestamptz;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname='messages_body_or_attachment_check') then
+    alter table public.messages add constraint messages_body_or_attachment_check
+      check (body is not null or attachment_path is not null);
+  end if;
+end $$;
+
+grant delete on public.messages to authenticated;
+drop policy if exists "Senders can delete their own messages" on public.messages;
+create policy "Senders can delete their own messages" on public.messages
+for delete to authenticated using (sender_id = auth.uid() and public.booknest_is_member(conversation_id));
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('booknest-media', 'booknest-media', false, 52428800, array['image/jpeg','image/png','image/gif','image/webp','image/heic','video/mp4','video/webm','video/quicktime','video/3gpp'])
+on conflict (id) do update set public=false, file_size_limit=52428800,
+  allowed_mime_types=excluded.allowed_mime_types;
+
+drop policy if exists "Conversation members can view BookNest media" on storage.objects;
+create policy "Conversation members can view BookNest media" on storage.objects
+for select to authenticated using (
+  bucket_id='booknest-media' and public.booknest_is_member(((storage.foldername(name))[1])::uuid)
+);
+drop policy if exists "Members can upload their own BookNest media" on storage.objects;
+create policy "Members can upload their own BookNest media" on storage.objects
+for insert to authenticated with check (
+  bucket_id='booknest-media'
+  and (storage.foldername(name))[2]=auth.uid()::text
+  and public.booknest_is_member(((storage.foldername(name))[1])::uuid)
+);
+drop policy if exists "Uploaders can delete their own BookNest media" on storage.objects;
+create policy "Uploaders can delete their own BookNest media" on storage.objects
+for delete to authenticated using (
+  bucket_id='booknest-media' and (storage.foldername(name))[2]=auth.uid()::text
+  and public.booknest_is_member(((storage.foldername(name))[1])::uuid)
+);
+
+create or replace function public.cleanup_expired_booknest_messages()
+returns integer language plpgsql security definer set search_path = '' as $$
+declare removed_count integer;
+begin
+  delete from storage.objects so
+  using public.messages m
+  where m.expires_at is not null and m.expires_at <= now()
+    and m.attachment_path is not null
+    and so.bucket_id='booknest-media' and so.name=m.attachment_path;
+  delete from public.messages where expires_at is not null and expires_at <= now();
+  get diagnostics removed_count = row_count;
+  return removed_count;
+end;
+$$;
+revoke all on function public.cleanup_expired_booknest_messages() from public;
+grant execute on function public.cleanup_expired_booknest_messages() to authenticated;
