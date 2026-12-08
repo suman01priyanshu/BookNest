@@ -75,28 +75,38 @@ drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile" on public.profiles
 for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
 
+-- Security-definer helper avoids recursive RLS when membership policies
+-- need to check the conversation_members table itself.
+create or replace function public.booknest_is_member(p_conversation_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1 from public.conversation_members cm
+    where cm.conversation_id = p_conversation_id and cm.user_id = auth.uid()
+  );
+$;
+revoke all on function public.booknest_is_member(uuid) from public;
+grant execute on function public.booknest_is_member(uuid) to authenticated;
+
 drop policy if exists "Members can view their conversations" on public.conversations;
 create policy "Members can view their conversations" on public.conversations
-for select to authenticated using (
-  exists (select 1 from public.conversation_members cm where cm.conversation_id = id and cm.user_id = auth.uid())
-);
+for select to authenticated using (public.booknest_is_member(id));
 
 drop policy if exists "Members can view conversation membership" on public.conversation_members;
 create policy "Members can view conversation membership" on public.conversation_members
-for select to authenticated using (
-  exists (select 1 from public.conversation_members mine where mine.conversation_id = conversation_id and mine.user_id = auth.uid())
-);
+for select to authenticated using (public.booknest_is_member(conversation_id));
 
 drop policy if exists "Members can read messages" on public.messages;
 create policy "Members can read messages" on public.messages
-for select to authenticated using (
-  exists (select 1 from public.conversation_members cm where cm.conversation_id = messages.conversation_id and cm.user_id = auth.uid())
-);
+for select to authenticated using (public.booknest_is_member(conversation_id));
 drop policy if exists "Members can send messages as themselves" on public.messages;
 create policy "Members can send messages as themselves" on public.messages
 for insert to authenticated with check (
-  sender_id = auth.uid() and
-  exists (select 1 from public.conversation_members cm where cm.conversation_id = messages.conversation_id and cm.user_id = auth.uid())
+  sender_id = auth.uid() and public.booknest_is_member(conversation_id)
 );
 
 -- No direct client insert/update access to conversations, memberships, or invite rows.
