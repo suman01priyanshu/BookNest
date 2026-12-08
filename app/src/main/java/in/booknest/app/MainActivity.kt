@@ -1,4 +1,4 @@
-package in.booknest.app
+package com.booknest.app
 
 import android.annotation.SuppressLint
 import android.net.Uri
