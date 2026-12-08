@@ -236,3 +236,67 @@ end;
 $$;
 revoke all on function public.cleanup_expired_booknest_messages() from public;
 grant execute on function public.cleanup_expired_booknest_messages() to authenticated;
+
+-- Essential messaging upgrades (idempotent).
+alter table public.profiles add column if not exists last_seen timestamptz;
+alter table public.profiles add column if not exists avatar_path text;
+alter table public.messages add column if not exists edited_at timestamptz;
+alter table public.messages add column if not exists reply_to_id uuid references public.messages(id) on delete set null;
+alter table public.messages replica identity full;
+
+create table if not exists public.message_reactions (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid not null references public.messages(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  emoji text not null check (char_length(emoji) between 1 and 16),
+  created_at timestamptz not null default now(),
+  unique(message_id,user_id,emoji)
+);
+alter table public.message_reactions enable row level security;
+drop policy if exists "Members can read reactions" on public.message_reactions;
+create policy "Members can read reactions" on public.message_reactions
+for select to authenticated using (
+  exists(select 1 from public.messages m where m.id=message_id and public.booknest_is_member(m.conversation_id))
+);
+drop policy if exists "Members can react to messages" on public.message_reactions;
+create policy "Members can react to messages" on public.message_reactions
+for insert to authenticated with check (
+  user_id=auth.uid() and exists(select 1 from public.messages m where m.id=message_id and public.booknest_is_member(m.conversation_id))
+);
+drop policy if exists "Users can remove own reactions" on public.message_reactions;
+create policy "Users can remove own reactions" on public.message_reactions
+for delete to authenticated using (user_id=auth.uid());
+grant select,insert,delete on public.message_reactions to authenticated;
+
+create or replace function public.booknest_mark_read(p_message_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  update public.messages m set read_at=now()
+  where m.id=p_message_id and m.sender_id<>auth.uid()
+    and public.booknest_is_member(m.conversation_id);
+end;
+$$;
+revoke all on function public.booknest_mark_read(uuid) from public;
+grant execute on function public.booknest_mark_read(uuid) to authenticated;
+
+create or replace function public.booknest_edit_message(p_message_id uuid,p_body text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if char_length(trim(p_body)) < 1 or char_length(p_body)>4000 then
+    raise exception 'Message must be between 1 and 4000 characters';
+  end if;
+  update public.messages set body=p_body,edited_at=now()
+  where id=p_message_id and sender_id=auth.uid()
+    and public.booknest_is_member(conversation_id);
+  if not found then raise exception 'Message not found or not yours'; end if;
+end;
+$$;
+revoke all on function public.booknest_edit_message(uuid,text) from public;
+grant execute on function public.booknest_edit_message(uuid,text) to authenticated;
+
+-- Realtime reaction changes.
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='message_reactions') then
+    alter publication supabase_realtime add table public.message_reactions;
+  end if;
+end $$;
