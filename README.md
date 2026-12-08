@@ -1,2 +1,35 @@
-# BookNest
- A modern study notes and reading platform
+# BookNest — Private Messaging
+
+BookNest is being rebuilt as a mobile-friendly, private one-to-one messaging website.
+
+## Current build
+
+- Sign up and sign in with email/password through Supabase Auth.
+- Username profile created at signup.
+- One-time invitation links that expire after 24 hours.
+- Private one-to-one conversations.
+- Real-time text messages.
+- Row Level Security policies restrict conversation and message access to members.
+
+## Setup required before the chat works
+
+1. Create a free project at https://supabase.com/.
+2. In Supabase, open **SQL Editor → New query**.
+3. Open `supabase/schema.sql` in this repository, copy the complete SQL, paste it into the SQL Editor, and run it.
+4. In Supabase, open **Project Settings → API** (or **Data API**) and copy the **Project URL** and the **anon / publishable key**.
+5. Open the BookNest website, enter those two public connection values, and choose **Connect BookNest**.
+6. Create an account with a username, email and password. If email confirmation is enabled, confirm the email before signing in.
+
+Only use the public anon/publishable key in the website. **Never put the service-role key or database password in the website.**
+
+## Deployment note
+
+The website source is in `index.html`. The Supabase database setup is in `supabase/schema.sql`. If the site was deployed by manually uploading files to Netlify, upload the updated `index.html` again to publish this new version.
+
+## Planned next features
+
+- Photo and video sharing through private storage.
+- Disappearing messages and optional conversation expiry.
+- Stronger privacy controls and a polished installable mobile experience.
+
+The current version is the first working foundation. Media sharing and disappearing-message controls are not implemented yet.
