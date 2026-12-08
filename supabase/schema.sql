@@ -300,3 +300,12 @@ do $$ begin
     alter publication supabase_realtime add table public.message_reactions;
   end if;
 end $$;
+
+
+-- Final essentials compatibility fixes.
+alter table public.profiles add column if not exists avatar_url text;
+alter table public.messages add column if not exists read_at timestamptz;
+grant update (display_name,last_seen,avatar_url) on public.profiles to authenticated;
+update storage.buckets
+set allowed_mime_types=array['image/jpeg','image/png','image/gif','image/webp','image/heic','video/mp4','video/webm','video/quicktime','video/3gpp','audio/webm','audio/ogg','audio/mp4','audio/mpeg']
+where id='booknest-media';
