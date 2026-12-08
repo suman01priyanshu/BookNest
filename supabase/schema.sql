@@ -1,0 +1,167 @@
+-- BookNest private one-to-one messaging schema
+-- Run this entire file in Supabase Dashboard -> SQL Editor -> New query.
+
+create extension if not exists pgcrypto;
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  username text unique not null check (char_length(username) between 3 and 24),
+  display_name text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.conversation_members (
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  user_id uuid not null constraint conversation_members_user_id_fkey references public.profiles(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (conversation_id, user_id)
+);
+
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 4000),
+  created_at timestamptz not null default now()
+);
+create index if not exists messages_conversation_created_idx on public.messages(conversation_id, created_at);
+
+create table if not exists public.booknest_invites (
+  id uuid primary key default gen_random_uuid(),
+  token text unique not null,
+  created_by uuid not null references public.profiles(id) on delete cascade,
+  used_by uuid references public.profiles(id) on delete set null,
+  conversation_id uuid references public.conversations(id) on delete set null,
+  expires_at timestamptz not null default (now() + interval '24 hours'),
+  created_at timestamptz not null default now()
+);
+
+-- Create a profile automatically when a new Auth user signs up.
+create or replace function public.booknest_new_profile()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+declare
+  chosen_username text;
+begin
+  chosen_username := coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1));
+  chosen_username := regexp_replace(lower(chosen_username), '[^a-z0-9_]', '', 'g');
+  if char_length(chosen_username) < 3 then chosen_username := 'user_' || substr(new.id::text, 1, 8); end if;
+  insert into public.profiles(id, username, display_name)
+  values(new.id, left(chosen_username,24), coalesce(new.raw_user_meta_data->>'display_name', chosen_username))
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created_booknest on auth.users;
+create trigger on_auth_user_created_booknest
+after insert on auth.users for each row execute procedure public.booknest_new_profile();
+
+alter table public.profiles enable row level security;
+alter table public.conversations enable row level security;
+alter table public.conversation_members enable row level security;
+alter table public.messages enable row level security;
+alter table public.booknest_invites enable row level security;
+
+drop policy if exists "Authenticated users can view profiles" on public.profiles;
+create policy "Authenticated users can view profiles" on public.profiles
+for select to authenticated using (true);
+drop policy if exists "Users can update their own profile" on public.profiles;
+create policy "Users can update their own profile" on public.profiles
+for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+
+drop policy if exists "Members can view their conversations" on public.conversations;
+create policy "Members can view their conversations" on public.conversations
+for select to authenticated using (
+  exists (select 1 from public.conversation_members cm where cm.conversation_id = id and cm.user_id = auth.uid())
+);
+
+drop policy if exists "Members can view conversation membership" on public.conversation_members;
+create policy "Members can view conversation membership" on public.conversation_members
+for select to authenticated using (
+  exists (select 1 from public.conversation_members mine where mine.conversation_id = conversation_id and mine.user_id = auth.uid())
+);
+
+drop policy if exists "Members can read messages" on public.messages;
+create policy "Members can read messages" on public.messages
+for select to authenticated using (
+  exists (select 1 from public.conversation_members cm where cm.conversation_id = messages.conversation_id and cm.user_id = auth.uid())
+);
+drop policy if exists "Members can send messages as themselves" on public.messages;
+create policy "Members can send messages as themselves" on public.messages
+for insert to authenticated with check (
+  sender_id = auth.uid() and
+  exists (select 1 from public.conversation_members cm where cm.conversation_id = messages.conversation_id and cm.user_id = auth.uid())
+);
+
+-- No direct client insert/update access to conversations, memberships, or invite rows.
+revoke all on public.booknest_invites from anon, authenticated;
+grant select on public.profiles, public.conversations, public.conversation_members, public.messages to authenticated;
+grant update (display_name) on public.profiles to authenticated;
+grant insert on public.messages to authenticated;
+
+create or replace function public.create_booknest_invite()
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  new_token text;
+begin
+  if auth.uid() is null then raise exception 'Please sign in first'; end if;
+  new_token := encode(extensions.gen_random_bytes(24), 'hex');
+  insert into public.booknest_invites(token, created_by, expires_at)
+  values(new_token, auth.uid(), now() + interval '24 hours');
+  return new_token;
+end;
+$$;
+
+create or replace function public.accept_booknest_invite(invite_token text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  invite_row public.booknest_invites%rowtype;
+  new_conversation uuid;
+begin
+  if auth.uid() is null then raise exception 'Please sign in first'; end if;
+  select * into invite_row from public.booknest_invites
+    where token = invite_token and expires_at > now()
+    for update;
+  if not found then raise exception 'This invite link is invalid or expired'; end if;
+  if invite_row.created_by = auth.uid() then raise exception 'You cannot accept your own invite'; end if;
+  if invite_row.used_by is not null then raise exception 'This invite link has already been used'; end if;
+
+  insert into public.conversations default values returning id into new_conversation;
+  insert into public.conversation_members(conversation_id,user_id)
+    values(new_conversation, invite_row.created_by), (new_conversation, auth.uid());
+  update public.booknest_invites
+    set used_by = auth.uid(), conversation_id = new_conversation
+    where id = invite_row.id;
+  return new_conversation;
+end;
+$$;
+
+revoke all on function public.create_booknest_invite() from public;
+revoke all on function public.accept_booknest_invite(text) from public;
+grant execute on function public.create_booknest_invite() to authenticated;
+grant execute on function public.accept_booknest_invite(text) to authenticated;
+
+-- Enable Realtime updates for messages (safe to run more than once).
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'messages'
+  ) then
+    alter publication supabase_realtime add table public.messages;
+  end if;
+end $$;
