@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="BookNest">
+  <defs>
+    <linearGradient id="g" x1="12" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2784ff"/>
+      <stop offset="1" stop-color="#123bba"/>
+    </linearGradient>
+    <linearGradient id="w" x1="35" y1="24" x2="88" y2="95" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#e8f0ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="118" height="118" rx="31" fill="url(#g)"/>
+  <path d="M31 34c0-8 6-14 14-14h39c13 0 23 10 23 23v24c0 13-10 23-23 23H55L31 108V34Z" fill="url(#w)"/>
+  <path d="M49 39h28c10 0 17 7 17 17s-7 17-17 17H60v13H48V50c0-6 0-11 1-11Zm12 11v12h16c4 0 6-2 6-6s-2-6-6-6H61Z" fill="#1746b8"/>
+  <path d="M47 88 31 108l3-26" fill="url(#w)"/>
+  <circle cx="70" cy="82" r="4" fill="#1746b8"/>
+  <circle cx="83" cy="82" r="4" fill="#1746b8"/>
+  <circle cx="96" cy="82" r="4" fill="#1746b8"/>
+</svg>
