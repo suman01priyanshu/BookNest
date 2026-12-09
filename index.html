@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#173b8f"><link rel="icon" type="image/svg+xml" href="./logo.svg"><title>BookNest — Private chat</title>
+<meta name="theme-color" content="#173b8f"><link rel="icon" type="image/svg+xml" href="./logo.svg"><link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="BookNest"><link rel="apple-touch-icon" href="./logo.svg"><title>BookNest — Private chat</title>
 <style>
 :root{--blue:#173b8f;--blue2:#2454bd;--ink:#17233d;--muted:#71809b;--line:#e8edf6;--bg:#f4f7fc;--white:#fff;--green:#1e9b72}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}button,input,select{font:inherit}button{cursor:pointer;border:0}.hidden{display:none!important}
@@ -97,4 +97,5 @@ function bootBookNest(){
  document.head.appendChild(lib);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootBookNest,{once:true});else bootBookNest();
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('BookNest offline shell unavailable',err)));}
 </script></body></html>
