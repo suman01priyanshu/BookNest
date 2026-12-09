@@ -507,21 +507,17 @@ begin
   end if;
   if v_old_user=auth.uid() then return; end if;
 
-  -- Remove any temporary recovery entry/profile created for this fresh anonymous session.
+  -- Remove only the empty temporary profile created for this fresh anonymous session.
   delete from public.booknest_recovery where user_id=auth.uid();
   delete from public.profiles where id=auth.uid();
 
-  update public.conversation_members set user_id=auth.uid() where user_id=v_old_user;
-  update public.messages set sender_id=auth.uid() where sender_id=v_old_user;
-  update public.booknest_invites set created_by=auth.uid() where created_by=v_old_user;
-  update public.booknest_invites set used_by=auth.uid() where used_by=v_old_user;
-  update public.booknest_hidden_chats set user_id=auth.uid() where user_id=v_old_user;
-  update public.message_reactions set user_id=auth.uid() where user_id=v_old_user;
-
-  delete from public.booknest_recovery where user_id=v_old_user;
+  -- Every BookNest foreign key to profiles(id) is configured ON UPDATE CASCADE.
+  -- Moving this one profile row therefore preserves and moves all related chat data.
   update public.profiles set id=auth.uid() where id=v_old_user;
-  insert into public.booknest_recovery(username,user_id,code_hash,updated_at)
-    values(v_username,auth.uid(),v_hash,now());
+  if not found then
+    raise exception 'The saved BookNest profile no longer exists';
+  end if;
+  -- booknest_recovery.user_id follows the profile ID automatically via ON UPDATE CASCADE.
 end;
 $$;
 
