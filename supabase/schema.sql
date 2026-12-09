@@ -512,8 +512,8 @@ begin
   update public.booknest_hidden_chats set user_id=auth.uid() where user_id=v_old_user;
   update public.message_reactions set user_id=auth.uid() where user_id=v_old_user;
 
-  update public.profiles set id=auth.uid() where id=v_old_user;
   update public.booknest_recovery set user_id=auth.uid(),updated_at=now() where user_id=v_old_user;
+  update public.profiles set id=auth.uid() where id=v_old_user;
 end;
 $$;
 
