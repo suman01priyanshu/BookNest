@@ -333,6 +333,7 @@ for delete to authenticated using (bucket_id='booknest-avatars' and (storage.fol
 -- Password-protected one-time invite links (BookNest upgrade).
 -- Run this complete block in Supabase SQL Editor after deploying the updated website.
 create extension if not exists pgcrypto with schema extensions;
+alter extension pgcrypto set schema extensions;
 alter table public.booknest_invites add column if not exists password_hash text;
 
 drop function if exists public.create_booknest_invite();
