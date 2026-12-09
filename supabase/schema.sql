@@ -499,7 +499,10 @@ begin
   from public.booknest_recovery
   where username=v_username
   for update;
-  if not found or p_code is null or extensions.crypt(p_code,coalesce(v_hash,'')) <> v_hash then
+  if not found or v_hash is null then
+    raise exception 'Username or recovery code is incorrect';
+  end if;
+  if p_code is null or extensions.crypt(p_code,v_hash) <> v_hash then
     raise exception 'Username or recovery code is incorrect';
   end if;
   if v_old_user=auth.uid() then return; end if;
