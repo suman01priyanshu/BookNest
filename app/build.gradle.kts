@@ -5,10 +5,10 @@ plugins {
 }
 
 android {
-    namespace = "in.booknest.app"
+    namespace = "com.booknest.app"
     compileSdk = 35
     defaultConfig {
-        applicationId = "in.booknest.app"
+        applicationId = "com.booknest.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
