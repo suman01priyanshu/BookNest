@@ -328,3 +328,69 @@ with check (bucket_id='booknest-avatars' and (storage.foldername(name))[1]=auth.
 drop policy if exists "Users can delete own BookNest avatar" on storage.objects;
 create policy "Users can delete own BookNest avatar" on storage.objects
 for delete to authenticated using (bucket_id='booknest-avatars' and (storage.foldername(name))[1]=auth.uid()::text);
+
+
+-- Password-protected one-time invite links (BookNest upgrade).
+-- Run this complete block in Supabase SQL Editor after deploying the updated website.
+create extension if not exists pgcrypto with schema extensions;
+alter table public.booknest_invites add column if not exists password_hash text;
+
+drop function if exists public.create_booknest_invite();
+drop function if exists public.create_booknest_invite(text);
+create function public.create_booknest_invite(invite_password text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  new_token text;
+begin
+  if auth.uid() is null then raise exception 'Please sign in first'; end if;
+  if invite_password is null or char_length(invite_password) < 4 or char_length(invite_password) > 128 then
+    raise exception 'Password must be between 4 and 128 characters';
+  end if;
+  new_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  insert into public.booknest_invites(token, created_by, expires_at, password_hash)
+  values(new_token, auth.uid(), now() + interval '24 hours', extensions.crypt(invite_password, extensions.gen_salt('bf')));
+  return new_token;
+end;
+$$;
+
+drop function if exists public.accept_booknest_invite(text);
+drop function if exists public.accept_booknest_invite(text,text);
+create function public.accept_booknest_invite(invite_token text, invite_password text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  invite_row public.booknest_invites%rowtype;
+  new_conversation uuid;
+begin
+  if auth.uid() is null then raise exception 'Please sign in first'; end if;
+  select * into invite_row from public.booknest_invites
+    where token = invite_token and expires_at > now()
+    for update;
+  if not found then raise exception 'This invite link is invalid or expired'; end if;
+  if invite_row.created_by = auth.uid() then raise exception 'You cannot accept your own invite'; end if;
+  if invite_row.used_by is not null then raise exception 'This invite link has already been used'; end if;
+  if invite_row.password_hash is null or extensions.crypt(coalesce(invite_password,''), invite_row.password_hash) <> invite_row.password_hash then
+    raise exception 'Incorrect chat password';
+  end if;
+
+  insert into public.conversations default values returning id into new_conversation;
+  insert into public.conversation_members(conversation_id,user_id)
+    values(new_conversation, invite_row.created_by), (new_conversation, auth.uid());
+  update public.booknest_invites
+    set used_by = auth.uid(), conversation_id = new_conversation
+    where id = invite_row.id;
+  return new_conversation;
+end;
+$$;
+
+revoke all on function public.create_booknest_invite(text) from public, anon;
+revoke all on function public.accept_booknest_invite(text,text) from public, anon;
+grant execute on function public.create_booknest_invite(text) to authenticated;
+grant execute on function public.accept_booknest_invite(text,text) to authenticated;
