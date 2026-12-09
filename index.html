@@ -26,7 +26,7 @@
  <section class="panel chat"><div id="chatWelcome" class="welcome"><div><div class="biglogo">✉</div><h2>Your private space</h2><p>Choose a conversation or invite someone to start a private one-to-one chat.</p></div></div><div id="chatActive" class="hidden" style="height:100%;display:flex;flex-direction:column;min-height:0"><div class="chathead"><div class="person"><div class="avatar" id="chatAvatar">B</div><div><strong id="chatName">Conversation</strong><small id="presenceLabel">Private conversation</small></div></div><button id="backChats" class="secondary" style="display:none">Back</button></div><div id="typingLabel" class="media-preview hidden">Typing…</div><div id="messages" class="chatbody"></div><div id="mediaPreview" class="media-preview hidden"></div><div id="voiceDraft" class="media-preview hidden"></div><form id="composer" class="composer"><input id="fileInput" type="file" accept="image/*,video/*" multiple hidden><button class="attachbtn" id="attachBtn" type="button" title="Open phone gallery">▣</button><input id="messageInput" type="text" maxlength="4000" placeholder="Write a message…" autocomplete="off"><select id="expirySelect" class="expiry" title="Message expiry"><option value="0">Keep</option><option value="60">1 min</option><option value="3600">1 hour</option><option value="86400">24 hours</option><option value="604800">7 days</option></select><button class="secondary" id="voiceBtn" type="button" title="Record voice message">🎙</button><button class="primary" type="submit">➤</button></form></div></section>
 </main>
 <div id="modalHost"></div><div id="toast" class="status hidden"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <script>
 const $=id=>document.getElementById(id);let sb=null,user=null,activeId=null,activeName='',messageChannel=null,deliveryChannel=null,chatRows=[],typingTimer=null,recorder=null,voiceChunks=[],voiceStream=null,voiceBlob=null,voiceTimer=null,voiceSeconds=0,sendingMessage=false,messageLoadToken=0;const renderingMessages=new Set();
 function toast(t){$('toast').textContent=t;$('toast').classList.remove('hidden');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>$('toast').classList.add('hidden'),3800)}function connectStatus(t,isError=false){const el=$('connectStatus');if(el){el.textContent=t;el.style.color=isError?'#c62828':''}}
@@ -83,5 +83,16 @@ $('modalHost').addEventListener('click',async e=>{
 async function acceptInvite(raw){const token=(raw.match(/[?&]invite=([^&]+)/)||[])[1]||raw;if(!token)return;$('modalHost').dataset.inviteToken=token;modal('Enter chat password','Enter the password shared by the person who invited you.','<div class="field"><input id="acceptPassword" type="password" placeholder="Chat password"></div><div class="modalactions"><button class="primary" id="acceptPasswordBtn">Start chat</button></div>')}
 const BOOKNEST_SUPABASE_URL='https://ekztkpdmbnbbfgddwwvk.supabase.co';
 const BOOKNEST_SUPABASE_KEY='sb_publishable_ByVV3djh-AdQh5dX-UmmBg_dqgkmoOF';
-window.addEventListener('load',()=>{connect(BOOKNEST_SUPABASE_URL,BOOKNEST_SUPABASE_KEY)});
+function bootBookNest(){
+ connectStatus('Loading secure connection library…');
+ const lib=document.createElement('script');
+ lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+ lib.async=true;
+ let finished=false;
+ const timer=setTimeout(()=>{if(!finished){finished=true;connectStatus('Secure connection library is taking too long to load. Check your internet connection and reload.',true)}},12000);
+ lib.onload=()=>{if(finished)return;finished=true;clearTimeout(timer);connect(BOOKNEST_SUPABASE_URL,BOOKNEST_SUPABASE_KEY)};
+ lib.onerror=()=>{if(finished)return;finished=true;clearTimeout(timer);connectStatus('Could not load the secure connection library. Your network may be blocking jsDelivr. Try another network and reload.',true)};
+ document.head.appendChild(lib);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootBookNest,{once:true});else bootBookNest();
 </script></body></html>
