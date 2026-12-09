@@ -268,6 +268,17 @@ create policy "Users can remove own reactions" on public.message_reactions
 for delete to authenticated using (user_id=auth.uid());
 grant select,insert,delete on public.message_reactions to authenticated;
 
+create or replace function public.booknest_mark_delivered(p_message_id uuid)
+returns void language plpgsql security definer set search_path = '' as $
+begin
+  update public.messages m set delivered_at=coalesce(m.delivered_at,now())
+  where m.id=p_message_id and m.sender_id<>auth.uid()
+    and public.booknest_is_member(m.conversation_id);
+end;
+$;
+revoke all on function public.booknest_mark_delivered(uuid) from public;
+grant execute on function public.booknest_mark_delivered(uuid) to authenticated;
+
 create or replace function public.booknest_mark_read(p_message_id uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
@@ -305,6 +316,7 @@ end $$;
 -- Final essentials compatibility fixes.
 alter table public.profiles add column if not exists avatar_url text;
 alter table public.messages add column if not exists read_at timestamptz;
+alter table public.messages add column if not exists delivered_at timestamptz;
 grant update (display_name,last_seen,avatar_url) on public.profiles to authenticated;
 update storage.buckets
 set allowed_mime_types=array['image/jpeg','image/png','image/gif','image/webp','image/heic','video/mp4','video/webm','video/quicktime','video/3gpp','audio/webm','audio/ogg','audio/mp4','audio/mpeg']
