@@ -438,3 +438,86 @@ drop trigger if exists booknest_unhide_chat_after_new_message on public.messages
 create trigger booknest_unhide_chat_after_new_message
 after insert on public.messages
 for each row execute function public.booknest_unhide_chat_for_recipients();
+
+-- Personal username + recovery-code system (same code may be used by both people).
+-- Recovery migrates the old anonymous identity's BookNest data to the current
+-- anonymous session after browser storage has been cleared.
+create table if not exists public.booknest_recovery (
+  username text primary key,
+  user_id uuid not null unique references public.profiles(id) on delete cascade,
+  code_hash text not null,
+  updated_at timestamptz not null default now(),
+  constraint booknest_recovery_username_check
+    check (username = lower(username) and char_length(username) between 3 and 24)
+);
+alter table public.booknest_recovery enable row level security;
+revoke all on public.booknest_recovery from anon, authenticated;
+
+create or replace function public.booknest_set_recovery(p_username text, p_code text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_username text;
+begin
+  if auth.uid() is null then raise exception 'Please sign in first'; end if;
+  v_username := lower(trim(coalesce(p_username,'')));
+  if v_username !~ '^[a-z0-9_]{3,24}$' then
+    raise exception 'Username must be 3-24 characters: letters, numbers or underscore';
+  end if;
+  if p_code is null or char_length(trim(p_code)) < 1 or char_length(p_code) > 64 then
+    raise exception 'Enter a recovery code (maximum 64 characters)';
+  end if;
+
+  update public.profiles set username=v_username where id=auth.uid();
+  if not found then raise exception 'Your BookNest profile was not found'; end if;
+
+  delete from public.booknest_recovery where user_id=auth.uid();
+  insert into public.booknest_recovery(username,user_id,code_hash,updated_at)
+  values(v_username,auth.uid(),extensions.crypt(p_code,extensions.gen_salt('bf')),now());
+end;
+$$;
+
+create or replace function public.booknest_recover_account(p_username text, p_code text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old_user uuid;
+  v_hash text;
+  v_username text;
+begin
+  if auth.uid() is null then raise exception 'Please sign in first'; end if;
+  v_username := lower(trim(coalesce(p_username,'')));
+  select user_id,code_hash into v_old_user,v_hash
+  from public.booknest_recovery
+  where username=v_username
+  for update;
+  if not found or p_code is null or extensions.crypt(p_code,coalesce(v_hash,'')) <> v_hash then
+    raise exception 'Username or recovery code is incorrect';
+  end if;
+  if v_old_user=auth.uid() then return; end if;
+
+  -- Remove the temporary profile created for this fresh anonymous session.
+  delete from public.profiles where id=auth.uid();
+
+  update public.conversation_members set user_id=auth.uid() where user_id=v_old_user;
+  update public.messages set sender_id=auth.uid() where sender_id=v_old_user;
+  update public.booknest_invites set created_by=auth.uid() where created_by=v_old_user;
+  update public.booknest_invites set used_by=auth.uid() where used_by=v_old_user;
+  update public.booknest_hidden_chats set user_id=auth.uid() where user_id=v_old_user;
+  update public.message_reactions set user_id=auth.uid() where user_id=v_old_user;
+
+  update public.profiles set id=auth.uid() where id=v_old_user;
+  update public.booknest_recovery set user_id=auth.uid(),updated_at=now() where user_id=v_old_user;
+end;
+$$;
+
+revoke all on function public.booknest_set_recovery(text,text) from public, anon;
+revoke all on function public.booknest_recover_account(text,text) from public, anon;
+grant execute on function public.booknest_set_recovery(text,text) to authenticated;
+grant execute on function public.booknest_recover_account(text,text) to authenticated;
