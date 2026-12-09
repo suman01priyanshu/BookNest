@@ -471,7 +471,9 @@ begin
     raise exception 'Enter a recovery code (maximum 64 characters)';
   end if;
 
-  update public.profiles set username=v_username where id=auth.uid();
+  update public.profiles set username=v_username,
+    display_name=case when display_name is null or display_name=username then v_username else display_name end
+  where id=auth.uid();
   if not found then raise exception 'Your BookNest profile was not found'; end if;
 
   delete from public.booknest_recovery where user_id=auth.uid();
@@ -502,7 +504,8 @@ begin
   end if;
   if v_old_user=auth.uid() then return; end if;
 
-  -- Remove the temporary profile created for this fresh anonymous session.
+  -- Remove any temporary recovery entry/profile created for this fresh anonymous session.
+  delete from public.booknest_recovery where user_id=auth.uid();
   delete from public.profiles where id=auth.uid();
 
   update public.conversation_members set user_id=auth.uid() where user_id=v_old_user;
