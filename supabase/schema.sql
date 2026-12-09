@@ -395,3 +395,46 @@ revoke all on function public.create_booknest_invite(text) from public, anon;
 revoke all on function public.accept_booknest_invite(text,text) from public, anon;
 grant execute on function public.create_booknest_invite(text) to authenticated;
 grant execute on function public.accept_booknest_invite(text,text) to authenticated;
+
+-- WhatsApp-style delete chat for only the current user's chat list.
+-- A new incoming message makes the hidden chat appear again for its recipient.
+create table if not exists public.booknest_hidden_chats (
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  hidden_at timestamptz not null default now(),
+  primary key (conversation_id, user_id)
+);
+alter table public.booknest_hidden_chats enable row level security;
+drop policy if exists "Users can view their hidden BookNest chats" on public.booknest_hidden_chats;
+create policy "Users can view their hidden BookNest chats" on public.booknest_hidden_chats
+for select to authenticated using (user_id = auth.uid());
+drop policy if exists "Users can hide their own BookNest chats" on public.booknest_hidden_chats;
+create policy "Users can hide their own BookNest chats" on public.booknest_hidden_chats
+for insert to authenticated with check (
+  user_id = auth.uid() and public.booknest_is_member(conversation_id)
+);
+drop policy if exists "Users can unhide their own BookNest chats" on public.booknest_hidden_chats;
+create policy "Users can unhide their own BookNest chats" on public.booknest_hidden_chats
+for delete to authenticated using (user_id = auth.uid());
+grant select, insert, delete on public.booknest_hidden_chats to authenticated;
+
+create or replace function public.booknest_unhide_chat_for_recipients()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.booknest_hidden_chats h
+  using public.conversation_members cm
+  where cm.conversation_id = new.conversation_id
+    and cm.user_id <> new.sender_id
+    and h.conversation_id = new.conversation_id
+    and h.user_id = cm.user_id;
+  return new;
+end;
+$$;
+drop trigger if exists booknest_unhide_chat_after_new_message on public.messages;
+create trigger booknest_unhide_chat_after_new_message
+after insert on public.messages
+for each row execute function public.booknest_unhide_chat_for_recipients();
