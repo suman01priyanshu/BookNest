@@ -37,6 +37,20 @@ One-time setup:
 
 Do not put `CRON_SECRET` or the service-role key in the repository or in `index.html`.
 
+## Security fixes (recovery codes and profile privacy)
+
+Run this after `supabase/schema.sql` (and after `media-retention.sql` on a fresh setup):
+
+1. In the SQL Editor, run `supabase/security-recovery-profiles.sql`. It is safe to run again.
+2. Deploy the `index.html` change. The app calls `booknest_recover_account_v2`, which exists only after step 1.
+
+What it changes:
+- New recovery codes must be 8 to 64 characters. Codes that already exist keep working until the user changes them.
+- After 5 wrong codes for a username, recovery for that username is locked for 15 minutes.
+- A profile is visible only to its owner and to people who share a chat with them.
+
+Do not run `supabase/recovery-fix.sql` again. It restores the old recovery function with no attempt limit. Re-running `schema.sql` also restores the old profile policy, so run `security-recovery-profiles.sql` again after it.
+
 ## Deployment note
 
 The website source is in `index.html`. The Supabase database setup is in `supabase/schema.sql`. If the site was deployed by manually uploading files to Netlify, upload the updated `index.html` again to publish this new version.
