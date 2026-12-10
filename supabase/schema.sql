@@ -269,13 +269,13 @@ for delete to authenticated using (user_id=auth.uid());
 grant select,insert,delete on public.message_reactions to authenticated;
 
 create or replace function public.booknest_mark_delivered(p_message_id uuid)
-returns void language plpgsql security definer set search_path = '' as $
+returns void language plpgsql security definer set search_path = '' as $$
 begin
   update public.messages m set delivered_at=coalesce(m.delivered_at,now())
   where m.id=p_message_id and m.sender_id<>auth.uid()
     and public.booknest_is_member(m.conversation_id);
 end;
-$;
+$$;
 revoke all on function public.booknest_mark_delivered(uuid) from public;
 grant execute on function public.booknest_mark_delivered(uuid) to authenticated;
 

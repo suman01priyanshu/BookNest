@@ -1,0 +1,28 @@
+name: BookNest media retention
+
+# Calls the media-retention Edge Function once an hour.
+# Needs two repository secrets (Settings -> Secrets and variables -> Actions):
+#   RETENTION_URL  = https://<project-ref>.supabase.co/functions/v1/media-retention
+#   CRON_SECRET    = the same value set as the function secret CRON_SECRET
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retention:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run media retention
+        env:
+          RETENTION_URL: ${{ secrets.RETENTION_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error -X POST "$RETENTION_URL" \
+            -H "x-cron-secret: $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{}'
