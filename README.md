@@ -22,6 +22,21 @@ BookNest is being rebuilt as a mobile-friendly, private one-to-one messaging web
 
 Only use the public anon/publishable key in the website. **Never put the service-role key or database password in the website.**
 
+## Media retention (7 days)
+
+Photos, videos and voice notes are deleted from Storage 7 days after they were sent, or earlier if the message has its own expiry. Text messages are kept. Uploads are refused while the media bucket is above 900 MB.
+
+One-time setup:
+
+1. In the SQL Editor, run `supabase/media-retention.sql` after `supabase/schema.sql`.
+2. Deploy `supabase/functions/media-retention/index.ts` as a function named `media-retention` with JWT verification off: `supabase functions deploy media-retention --no-verify-jwt`.
+3. Set the function secret `CRON_SECRET` to a long random string: `supabase secrets set CRON_SECRET=...`.
+4. In GitHub → Settings → Secrets and variables → Actions, add `RETENTION_URL` (`https://<project-ref>.supabase.co/functions/v1/media-retention`) and `CRON_SECRET` (the same value as in step 3).
+5. Run the **BookNest media retention** workflow once from the Actions tab and check its output. It runs hourly after that.
+6. Check the size calculation: run `select public.booknest_media_usage_bytes();` in the SQL Editor and compare it with the storage usage on the Supabase dashboard. If it shows 0 while files exist, object metadata has no `size` key, and the upload guard will not stop anything. Supabase's own 1 GB limit still applies.
+
+Do not put `CRON_SECRET` or the service-role key in the repository or in `index.html`.
+
 ## Deployment note
 
 The website source is in `index.html`. The Supabase database setup is in `supabase/schema.sql`. If the site was deployed by manually uploading files to Netlify, upload the updated `index.html` again to publish this new version.
