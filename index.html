@@ -64,12 +64,13 @@ $('filterChats').oninput=renderChats;$('messageInput').addEventListener('input',
  const recover=confirm('Recover an existing BookNest account? OK = Recover old account. Cancel = Set/change your username and recovery code.');
  const username=prompt('Enter your username (3-24 letters, numbers or underscore):');
  if(username===null)return;
- const code=prompt(recover?'Enter your recovery code:':'Choose your recovery code (simple code is allowed):');
+ const code=prompt(recover?'Enter your recovery code:':'Choose your recovery code (at least 8 characters):');
  if(code===null)return;
  if(!username.trim()||!code.trim())return toast('Username and recovery code are required');
- const rpcName=recover?'booknest_recover_account':'booknest_set_recovery';
- const {error}=await sb.rpc(rpcName,{p_username:username.trim(),p_code:code});
+ const rpcName=recover?'booknest_recover_account_v2':'booknest_set_recovery';
+ const {data:recoverResult,error}=await sb.rpc(rpcName,{p_username:username.trim(),p_code:code});
  if(error)return toast((recover?'Recovery failed: ':'Could not save account details: ')+error.message);
+ if(recover&&recoverResult!=='ok')return toast(recoverResult==='locked'?'Too many wrong codes. Try again after 15 minutes.':'Username or recovery code is incorrect');
  if(recover){activeId=null;if(messageChannel){sb.removeChannel(messageChannel);messageChannel=null}$('chatActive').classList.add('hidden');$('chatWelcome').classList.remove('hidden');$('app').classList.remove('chat-open');await loadChats();toast('Your previous account and chats have been restored')}
  else toast('Username and recovery code saved. Keep your code safe for account recovery.');
 };
