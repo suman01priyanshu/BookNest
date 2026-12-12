@@ -142,14 +142,14 @@ $('gateSubmitBtn').onclick=async()=>{
 $('filterChats').oninput=renderChats;$('filterChats').addEventListener('keydown',tryUnlockFromSearch);$('messageInput').addEventListener('input',()=>{if(messageChannel)messageChannel.send({type:'broadcast',event:'typing',payload:{user_id:user.id}})});async function openAccountModal(){
  const {data:hasRecovery}=await sb.rpc('booknest_has_recovery');
  if(hasRecovery===true){
-  modal('Change recovery code','Enter your current recovery code, then choose a new username and recovery code. The old username will stop working for recovery.','<div class="field"><label>Current recovery code</label><input id="accOldCode" type="password" autocomplete="off"></div><div class="field"><label>New username</label><input id="accNewUsername" autocomplete="username" placeholder="3-24 letters, numbers or _"></div><div class="field"><label>New recovery code</label><input id="accNewCode" type="password" autocomplete="off" placeholder="At least 8 characters"></div><div class="modalactions"><button class="secondary" onclick="$(\'modalHost\').innerHTML=\'\'">Cancel</button><button class="primary" id="accChangeBtn">Change</button></div>');
+  modal('Change recovery code','Enter your current username and recovery code, then choose a new username and recovery code. The old username will stop working for recovery.','<div class="field"><label>Current username</label><input id="accOldUsername" autocomplete="username"></div><div class="field"><label>Current recovery code</label><input id="accOldCode" type="password" autocomplete="off"></div><div class="field"><label>New username</label><input id="accNewUsername" autocomplete="username" placeholder="3-24 letters, numbers or _"></div><div class="field"><label>New recovery code</label><input id="accNewCode" type="password" autocomplete="off" placeholder="At least 8 characters"></div><div class="modalactions"><button class="secondary" onclick="$(\'modalHost\').innerHTML=\'\'">Cancel</button><button class="primary" id="accChangeBtn">Change</button></div>');
   $('accChangeBtn').onclick=async()=>{
-   const oldCode=($('accOldCode').value||'').trim();const newUsername=($('accNewUsername').value||'').trim();const newCode=($('accNewCode').value||'').trim();
-   if(!oldCode||!newUsername||!newCode)return toast('All three fields are required');
-   const {data:result,error}=await sb.rpc('booknest_change_recovery',{p_old_code:oldCode,p_new_username:newUsername,p_new_code:newCode});
+   const oldUsername=($('accOldUsername').value||'').trim();const oldCode=($('accOldCode').value||'').trim();const newUsername=($('accNewUsername').value||'').trim();const newCode=($('accNewCode').value||'').trim();
+   if(!oldUsername||!oldCode||!newUsername||!newCode)return toast('All fields are required');
+   const {data:result,error}=await sb.rpc('booknest_change_recovery',{p_old_username:oldUsername,p_old_code:oldCode,p_new_username:newUsername,p_new_code:newCode});
    if(error)return toast('Could not change: '+error.message);
    if(result==='locked')return toast('Too many wrong codes. Try again after 15 minutes.');
-   if(result!=='ok')return toast('Current recovery code is incorrect');
+   if(result!=='ok')return toast('Current username or recovery code is incorrect');
    $('modalHost').innerHTML='';
    toast('Username and recovery code changed. Use the new ones from now on.');
   };
