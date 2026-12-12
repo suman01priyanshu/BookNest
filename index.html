@@ -105,10 +105,12 @@ async function refreshJoinOwnerButton(){
  const btn=$('joinCodeSetBtn');if(btn)btn.classList.toggle('hidden',!!error||data!==true);
 }
 $('joinCodeSetBtn').onclick=()=>{
- modal('Permanent link code','Share this code only with people you choose. Changing it does not affect existing chats. Old code stops working for new people.','<div class="field"><label>New code</label><input id="newJoinCode" type="password" autocomplete="off" placeholder="At least 8 characters"></div><div class="modalactions"><button class="secondary" onclick="$(\'modalHost\').innerHTML=\'\'">Cancel</button><button class="primary" id="saveJoinCodeBtn">Save code</button></div>');
+ const permanentUrl=location.origin+location.pathname;
+ modal('Permanent link','Share this link publicly if you like. Share the code only with people you choose. Changing the code does not affect existing chats.','<div class="field"><label>Link</label><input id="permanentLink" readonly value="'+escapeHtml(permanentUrl)+'"></div><div class="modalactions"><button class="secondary" id="copyLinkBtn">Copy link</button></div><div class="field"><label>New 6-digit code</label><input id="newJoinCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits"></div><div class="modalactions"><button class="secondary" onclick="$(\'modalHost\').innerHTML=\'\'">Cancel</button><button class="primary" id="saveJoinCodeBtn">Save code</button></div>');
+ $('copyLinkBtn').onclick=async()=>{const el=$('permanentLink');try{await navigator.clipboard.writeText(el.value);toast('Link copied')}catch(e){el.select();toast('Press Ctrl+C to copy the link')}};
  $('saveJoinCodeBtn').onclick=async()=>{
   const code=($('newJoinCode').value||'').trim();
-  if(code.length<8)return toast('Code must be at least 8 characters');
+  if(!/^\d{6}$/.test(code))return toast('Code must be exactly 6 digits');
   const {error}=await sb.rpc('booknest_change_join_code',{p_code:code});
   if(error)return toast('Could not change code: '+error.message);
   $('modalHost').innerHTML='';

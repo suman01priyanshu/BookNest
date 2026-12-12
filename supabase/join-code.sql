@@ -3,9 +3,9 @@
 -- supabase/security-recovery-profiles.sql. Safe to run again.
 --
 -- First setup (once) from the SQL Editor. Do not paste the code into chat:
---   select public.booknest_set_join_code('your_username', 'your-code-here');
+--   select public.booknest_set_join_code('your_username', 'your-6-digit-code');
 -- After that, the owner changes the code from the app (sidebar button, owner account only).
--- The code must be 8 to 64 characters. Changing it only affects new joins; existing chats stay.
+-- The code must be exactly 6 digits. Changing it only affects new joins; existing chats stay.
 
 begin;
 
@@ -40,8 +40,8 @@ as $$
 declare
   v_owner uuid;
 begin
-  if p_code is null or char_length(p_code) < 8 or char_length(p_code) > 64 then
-    raise exception 'Code must be 8 to 64 characters';
+  if p_code is null or p_code !~ '^[0-9]{6}$' then
+    raise exception 'Code must be exactly 6 digits';
   end if;
   select id into v_owner from public.profiles
   where username = lower(trim(coalesce(p_username, '')));
@@ -139,8 +139,8 @@ begin
   if not public.booknest_is_join_owner() then
     raise exception 'Only the owner can change the join code';
   end if;
-  if p_code is null or char_length(p_code) < 8 or char_length(p_code) > 64 then
-    raise exception 'Code must be 8 to 64 characters';
+  if p_code is null or p_code !~ '^[0-9]{6}$' then
+    raise exception 'Code must be exactly 6 digits';
   end if;
   update public.booknest_join_settings
   set code_hash = extensions.crypt(p_code, extensions.gen_salt('bf')), updated_at = now()
