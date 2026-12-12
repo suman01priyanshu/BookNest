@@ -76,3 +76,22 @@ The website source is in `index.html`. The Supabase database setup is in `supaba
 - Stronger privacy controls and a polished installable mobile experience.
 
 The current version is the first working foundation. Media sharing and disappearing-message controls are not implemented yet.
+
+## Join code
+
+Run this after `supabase/security-recovery-profiles.sql` and `supabase/chat-lock-recovery-fix.sql` (if you ran `chat-lock.sql` earlier).
+
+1. In the SQL Editor, run `supabase/join-code.sql`. It is safe to run again.
+2. First setup only: claim ownership and set the first code in the SQL Editor, never in chat. Use exactly 6 digits:
+   `select public.booknest_set_join_code('your_username', 'your-6-digit-code');`
+   Anyone in the app could otherwise try to claim it, so this step is done by you.
+3. Deploy the `index.html` change.
+
+After that, change the code from the app: the **Permanent link code** button in the sidebar. It only appears for the owner account. The popup also shows the permanent link, with a copy button.
+
+How it works:
+- Someone who opens the site with no chats sees a box to enter the code. A correct code connects them with you, and their chat appears in their list.
+- Each device that enters the code gets its own chat. After joining, the app asks them to save a recovery code, so they can come back on a new phone without the code.
+- 5 wrong codes lock all code tries for 10 minutes. The lock is shared by everyone, because each new visitor gets a new anonymous session.
+- Changing the code only affects new joins. Existing chats stay.
+- The same screen has **Recover old account** (username and recovery code). It restores the whole old account, chats included, without the join code. Use it on a new phone when the old one is gone.
