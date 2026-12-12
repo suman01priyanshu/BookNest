@@ -7,7 +7,7 @@
 begin;
 
 create table if not exists public.booknest_chat_locks (
-  user_id uuid not null references public.profiles(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade on update cascade,
   conversation_id uuid not null references public.conversations(id) on delete cascade,
   code_hash text not null,
   primary key (user_id, conversation_id)
@@ -17,7 +17,7 @@ revoke all on public.booknest_chat_locks from anon, authenticated;
 
 -- Wrong-password counter per user, shared by unlock and remove-lock.
 create table if not exists public.booknest_unlock_attempts (
-  user_id uuid primary key references public.profiles(id) on delete cascade,
+  user_id uuid primary key references public.profiles(id) on delete cascade on update cascade,
   failed_count int not null default 0,
   locked_until timestamptz
 );

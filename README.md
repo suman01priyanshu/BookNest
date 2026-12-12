@@ -56,7 +56,8 @@ Do not run `supabase/recovery-fix.sql` again. It restores the old recovery funct
 Run this after `supabase/security-recovery-profiles.sql`:
 
 1. In the SQL Editor, run `supabase/chat-lock.sql`. It is safe to run again.
-2. Deploy the `index.html` change.
+2. If `chat-lock.sql` was already run before the recovery fix, also run `supabase/chat-lock-recovery-fix.sql`. Without it, account recovery fails for users who have a chat lock. Fresh installs do not need it.
+3. Deploy the `index.html` change.
 
 How it works:
 - In a chat, open the other person's name, then tap **Lock this chat** and set a password (4 to 32 characters).
