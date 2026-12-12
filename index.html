@@ -139,9 +139,13 @@ $('gateSubmitBtn').onclick=async()=>{
  }catch(e){toast('Could not continue: '+(e.message||'Unknown error'))}
  finally{$('gateSubmitBtn').disabled=false}
 };
-$('filterChats').oninput=renderChats;$('filterChats').addEventListener('keydown',tryUnlockFromSearch);$('messageInput').addEventListener('input',()=>{if(messageChannel)messageChannel.send({type:'broadcast',event:'typing',payload:{user_id:user.id}})});function openAccountModal(){
+$('filterChats').oninput=renderChats;$('filterChats').addEventListener('keydown',tryUnlockFromSearch);$('messageInput').addEventListener('input',()=>{if(messageChannel)messageChannel.send({type:'broadcast',event:'typing',payload:{user_id:user.id}})});async function openAccountModal(){
+ const {data:hasRecovery}=await sb.rpc('booknest_has_recovery');
  modal('Account recovery','Save a recovery code so you can come back on a new phone. To restore an old account, enter its username and recovery code, then press Recover old account.','<div class="field"><label>Username</label><input id="accUsername" autocomplete="username" placeholder="Your username"></div><div class="field"><label>Recovery code</label><input id="accCode" type="password" autocomplete="off" placeholder="At least 8 characters"></div><div class="modalactions"><button class="secondary" onclick="$(\'modalHost\').innerHTML=\'\'">Cancel</button><button class="secondary" id="accRecoverBtn">Recover old account</button><button class="primary" id="accSaveBtn">Save code</button></div>');
- $('accSaveBtn').onclick=async()=>{
+ if(hasRecovery===true){
+  const saveBtn=$('accSaveBtn');if(saveBtn)saveBtn.remove();
+  const note=document.querySelector('#modalHost p');if(note)note.textContent='Your recovery code is already saved for this account. To restore an old account, enter its username and recovery code, then press Recover old account.';
+ }else $('accSaveBtn').onclick=async()=>{
   const username=($('accUsername').value||'').trim();const code=($('accCode').value||'').trim();
   if(!username||!code)return toast('Username and recovery code are required');
   const {error}=await sb.rpc('booknest_set_recovery',{p_username:username,p_code:code});
