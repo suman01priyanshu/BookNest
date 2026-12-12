@@ -31,7 +31,7 @@
 const $=id=>document.getElementById(id);let sb=null,user=null,activeId=null,activeName='',messageChannel=null,deliveryChannel=null,chatRows=[],typingTimer=null,recorder=null,voiceChunks=[],voiceStream=null,voiceBlob=null,voiceTimer=null,voiceSeconds=0,sendingMessage=false,messageLoadToken=0;const renderingMessages=new Set();
 const QUOTA_MESSAGE='Storage almost full. Media 7 din baad apne aap hatega, tab tak naya upload nahi ho sakta.';function toast(t){$('toast').textContent=t;$('toast').classList.remove('hidden');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>$('toast').classList.add('hidden'),3800)}function connectStatus(t,isError=false){const el=$('connectStatus');if(el){el.textContent=t;el.style.color=isError?'#c62828':''}}
 function configShow(){ $('setup').classList.remove('hidden');$('app').classList.add('hidden');$('authFields').classList.add('hidden');$('configFields').classList.remove('hidden');$('signOut').classList.add('hidden')}
-async function authShow(){ $('configFields').classList.add('hidden');$('authFields').classList.add('hidden');connectStatus('Checking your saved private session…');try{let {data:{session},error}=await sb.auth.getSession();if(error)throw error;if(!session){connectStatus('Welcome to BookNest');showGate();return}user=session.user;connectStatus('Loading your conversations…');await enterApp()}catch(e){const msg='Could not start private session: '+(e.message||'Unknown error')+'. Check Supabase Anonymous Sign-Ins.';connectStatus(msg,true);toast(msg)}}
+async function authShow(){ $('configFields').classList.add('hidden');$('authFields').classList.add('hidden');connectStatus('Checking your saved private session…');try{let {data:{session},error}=await sb.auth.getSession();if(error)throw error;if(!session){connectStatus('Welcome to BookNest');showGate();return}user=session.user;const {data:isOwn,error:oe}=await sb.rpc('booknest_is_join_owner');if(oe)throw oe;const {data:mine,error:me}=await sb.from('conversation_members').select('conversation_id').eq('user_id',user.id).limit(1);if(me)throw me;if(!isOwn&&!(mine||[]).length){await sb.auth.signOut({scope:'local'});user=null;connectStatus('Welcome to BookNest');showGate();return}connectStatus('Loading your conversations…');await enterApp()}catch(e){const msg='Could not start private session: '+(e.message||'Unknown error')+'. Check Supabase Anonymous Sign-Ins.';connectStatus(msg,true);toast(msg)}}
 function normalizeProjectUrl(raw){try{const u=new URL(raw.trim());if(!['https:','http:'].includes(u.protocol))throw new Error('Project URL must start with https://');u.pathname='';u.search='';u.hash='';return u.origin}catch(e){throw new Error('Project URL format is invalid. Copy the Project URL from Supabase → Project Settings → Data API.')}}
 async function connect(url,key){try{connectStatus('Connecting to BookNest server…');if(!window.supabase||!window.supabase.createClient)throw new Error('Secure connection library did not load. Check internet or try again.');const cleanUrl=normalizeProjectUrl(url);$('sbUrl').value=cleanUrl;localStorage.setItem('bn_url',cleanUrl);sb=window.supabase.createClient(cleanUrl,key.trim(),{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storage:window.localStorage,storageKey:'booknest-auth-'+new URL(cleanUrl).hostname}});const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error('Server is taking too long to respond (15 seconds). Check internet or Supabase project status, then reload.')),15000));await Promise.race([authShow(),timeout])}catch(e){const msg=e.message||'Could not connect';connectStatus(msg,true);toast(msg)}}
 $('saveConfig').onclick=()=>{const u=$('sbUrl').value.trim(),k=$('sbKey').value.trim();if(!u||!k)return toast('Enter both Supabase details');localStorage.setItem('bn_url',u);localStorage.setItem('bn_key',k);connect(u,k)};
@@ -39,7 +39,7 @@ $('changeConfig').onclick=configShow;
 $('signUp').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value,username=$('username').value.trim();if(!username||!email||password.length<8)return toast('Enter username, email and a password of at least 8 characters');const {data,error}=await sb.auth.signUp({email,password,options:{data:{username}}});if(error)return toast(error.message);if(data.session){user=data.user;await enterApp()}else toast('Account created. Check your email if verification is enabled.')};
 $('signIn').onclick=()=>authShow();
 $('signOut').onclick=()=>{if(!confirm('Restart BookNest? Your saved private session will stay on this device, so your existing chats can load again.'))return;location.reload()};
-sb?.auth?.onAuthStateChange?.((_event,session)=>{if(session&&!user){user=session.user;enterApp()}});
+
 async function enterApp(){ $('setup').classList.add('hidden');$('app').classList.remove('hidden');$('signOut').classList.remove('hidden');$('profileBtn').classList.remove('hidden');$('accountBtn').classList.remove('hidden');$('userLabel').textContent='Saved private session';await sb.from('profiles').update({last_seen:new Date().toISOString()}).eq('id',user.id);await loadChats();setupDeliveryReceipts();const token=new URLSearchParams(location.search).get('invite');if(token){await acceptInvite(token);history.replaceState({},'',location.pathname)}else{const joined=chatRows.length>0;if(!joined)toast('Your private session is saved. Use an invite link only for the first join.')}}
 async function loadChats(){refreshJoinOwnerButton();const {data:mine,error}=await sb.from('conversation_members').select('conversation_id').eq('user_id',user.id);if(error)return toast('Could not load conversations: '+error.message);const ids=(mine||[]).map(x=>x.conversation_id);if(!ids.length){chatRows=[];renderChats();return}const {data:hidden,error:he}=await sb.from('booknest_hidden_chats').select('conversation_id').eq('user_id',user.id);if(he)return toast('Chat list could not load: '+he.message);const hiddenIds=new Set((hidden||[]).map(x=>x.conversation_id));const visibleIds=ids.filter(id=>!hiddenIds.has(id));if(!visibleIds.length){chatRows=[];renderChats();return}const {data:members,error:e}=await sb.from('conversation_members').select('conversation_id,user_id,profiles!conversation_members_user_id_fkey(username,display_name,avatar_url,last_seen)').in('conversation_id',visibleIds);if(e)return toast(e.message);const {data:convos}=await sb.from('conversations').select('id,created_at').in('id',visibleIds).order('created_at',{ascending:false});chatRows=(convos||[]).map(c=>{const other=(members||[]).find(m=>m.conversation_id===c.id&&m.user_id!==user.id);return {id:c.id,name:other?.profiles?.display_name||other?.profiles?.username||'BookNest user',username:other?.profiles?.username||'',avatar:other?.profiles?.avatar_url||'',lastSeen:other?.profiles?.last_seen||null,unreadCount:0}});await loadChatLocks();await refreshUnreadCounts(false);renderChats()}
 async function refreshUnreadCounts(draw=true){const ids=chatRows.map(c=>c.id);if(!ids.length||!user)return;const {data,error}=await sb.from('messages').select('conversation_id').in('conversation_id',ids).neq('sender_id',user.id).is('read_at',null);if(error)return;const counts={};(data||[]).forEach(m=>counts[m.conversation_id]=(counts[m.conversation_id]||0)+1);chatRows.forEach(c=>c.unreadCount=counts[c.id]||0);if(draw)renderChats()}
@@ -118,7 +118,7 @@ $('gateSubmitBtn').onclick=async()=>{
  const username=($('gateUsername').value||'').trim().toLowerCase();
  if(gateMode==='recover'&&(!username||!secret))return toast('Username and recovery code are required');
  if(gateMode==='code'&&!/^\d{6}$/.test(secret))return toast('Code must be exactly 6 digits');
- $('gateSubmitBtn').disabled=true;
+ let ok=false;$('gateSubmitBtn').disabled=true;
  try{
   const signed=await sb.auth.signInAnonymously();if(signed.error)throw signed.error;
   user=signed.data.session.user;
@@ -126,18 +126,18 @@ $('gateSubmitBtn').onclick=async()=>{
    const {data:result,error}=await sb.rpc('booknest_recover_account_v2',{p_username:username,p_code:secret});
    if(error)throw error;
    if(result!=='ok')return toast(result==='locked'?'Too many wrong codes. Try again after 15 minutes.':'Username or recovery code is incorrect');
-   await enterApp();
+   ok=true;await enterApp();
    toast('Your previous account and chats have been restored');
   }else{
    const {data:res,error}=await sb.rpc('booknest_join_with_code',{p_code:secret});
    if(error)throw error;
    const messages={wrong:'That code is incorrect.',locked:'Too many wrong codes. Try again in 10 minutes.',self:'This is your own code.',not_set:'Connections are not set up yet.'};
    if(!res||res.status!=='ok')return toast(messages[res&&res.status]||'Could not connect. Try again.');
-   await enterApp();
+   ok=true;await enterApp();
    if(res.new&&confirm('Save a recovery code now? You need it to come back on a new phone. In the next box, press Cancel to set a new code.'))$('accountBtn').click();
   }
  }catch(e){toast('Could not continue: '+(e.message||'Unknown error'))}
- finally{$('gateSubmitBtn').disabled=false}
+ finally{if(!ok){user=null;await sb.auth.signOut({scope:'local'}).catch(()=>{})}$('gateSubmitBtn').disabled=false}
 };
 $('filterChats').oninput=renderChats;$('filterChats').addEventListener('keydown',tryUnlockFromSearch);$('messageInput').addEventListener('input',()=>{if(messageChannel)messageChannel.send({type:'broadcast',event:'typing',payload:{user_id:user.id}})});async function openAccountModal(){
  const {data:hasRecovery}=await sb.rpc('booknest_has_recovery');
