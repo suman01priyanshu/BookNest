@@ -82,9 +82,12 @@ The current version is the first working foundation. Media sharing and disappear
 Run this after `supabase/security-recovery-profiles.sql` and `supabase/chat-lock-recovery-fix.sql` (if you ran `chat-lock.sql` earlier).
 
 1. In the SQL Editor, run `supabase/join-code.sql`. It is safe to run again.
-2. Set the code in the SQL Editor, never in chat. Use 8 to 64 characters:
+2. First setup only: claim ownership and set the first code in the SQL Editor, never in chat. Use 8 to 64 characters:
    `select public.booknest_set_join_code('your_username', 'your-code-here');`
+   Anyone in the app could otherwise try to claim it, so this step is done by you.
 3. Deploy the `index.html` change.
+
+After that, change the code from the app: the **Permanent link code** button in the sidebar. It only appears for the owner account.
 
 How it works:
 - Someone who opens the site with no chats sees a box to enter the code. A correct code connects them with you, and their chat appears in their list.

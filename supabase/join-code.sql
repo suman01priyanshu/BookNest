@@ -2,8 +2,9 @@
 -- Run in Supabase Dashboard -> SQL Editor AFTER supabase/schema.sql and
 -- supabase/security-recovery-profiles.sql. Safe to run again.
 --
--- Set or change the code ONLY from the SQL Editor. Do not paste the code into chat:
+-- First setup (once) from the SQL Editor. Do not paste the code into chat:
 --   select public.booknest_set_join_code('your_username', 'your-code-here');
+-- After that, the owner changes the code from the app (sidebar button, owner account only).
 -- The code must be 8 to 64 characters. Changing it only affects new joins; existing chats stay.
 
 begin;
@@ -113,8 +114,45 @@ begin
 end;
 $$;
 
+-- Owner check for the app: true only for the account that owns the join code.
+create or replace function public.booknest_is_join_owner()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.booknest_join_settings
+    where id = 1 and owner_id = auth.uid()
+  );
+$$;
+
+-- Owner changes the code from the app (the code is never sent back to the app).
+create or replace function public.booknest_change_join_code(p_code text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.booknest_is_join_owner() then
+    raise exception 'Only the owner can change the join code';
+  end if;
+  if p_code is null or char_length(p_code) < 8 or char_length(p_code) > 64 then
+    raise exception 'Code must be 8 to 64 characters';
+  end if;
+  update public.booknest_join_settings
+  set code_hash = extensions.crypt(p_code, extensions.gen_salt('bf')), updated_at = now()
+  where id = 1;
+  update public.booknest_join_attempts set failed_count = 0, locked_until = null where id = 1;
+end;
+$$;
+
 revoke all on function public.booknest_set_join_code(text,text) from public, anon, authenticated;
 revoke all on function public.booknest_join_with_code(text) from public, anon;
 grant execute on function public.booknest_join_with_code(text) to authenticated;
+grant execute on function public.booknest_is_join_owner() to authenticated;
+grant execute on function public.booknest_change_join_code(text) to authenticated;
 
 commit;
