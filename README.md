@@ -91,3 +91,4 @@ How it works:
 - Each device that enters the code gets its own chat. After joining, the app asks them to save a recovery code, so they can come back on a new phone without the code.
 - 5 wrong codes lock all code tries for 10 minutes. The lock is shared by everyone, because each new visitor gets a new anonymous session.
 - Changing the code only affects new joins. Existing chats stay.
+- The same screen has **Recover old account** (username and recovery code). It restores the whole old account, chats included, without the join code. Use it on a new phone when the old one is gone.
