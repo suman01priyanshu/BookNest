@@ -48,7 +48,8 @@ $$;
 
 -- Change the username and recovery code. Needs the current recovery code. Wrong codes count
 -- toward the same 15-minute lock as recovery. Returns 'ok', 'wrong' or 'locked'.
-create or replace function public.booknest_change_recovery(p_old_code text, p_new_username text, p_new_code text)
+drop function if exists public.booknest_change_recovery(text,text,text);
+create or replace function public.booknest_change_recovery(p_old_username text, p_old_code text, p_new_username text, p_new_code text)
 returns text
 language plpgsql
 security definer
@@ -72,7 +73,9 @@ begin
   if v_locked is not null and v_locked > now() then return 'locked'; end if;
   if v_locked is not null then v_failed := 0; end if;
 
-  if p_old_code is null or extensions.crypt(p_old_code, v_row.code_hash) <> v_row.code_hash then
+  -- Old username and old code must both match. A wrong username counts as a wrong try.
+  if lower(trim(coalesce(p_old_username,''))) <> v_row.username
+     or p_old_code is null or extensions.crypt(p_old_code, v_row.code_hash) <> v_row.code_hash then
     v_failed := v_failed + 1;
     update public.booknest_recovery_attempts
     set failed_count = case when v_failed >= 5 then 0 else v_failed end,
@@ -106,8 +109,8 @@ begin
 end;
 $$;
 
-revoke all on function public.booknest_change_recovery(text,text,text) from public, anon;
-grant execute on function public.booknest_change_recovery(text,text,text) to authenticated;
+revoke all on function public.booknest_change_recovery(text,text,text,text) from public, anon;
+grant execute on function public.booknest_change_recovery(text,text,text,text) to authenticated;
 
 revoke all on function public.booknest_has_recovery() from public, anon;
 grant execute on function public.booknest_has_recovery() to authenticated;
