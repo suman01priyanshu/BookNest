@@ -204,4 +204,4 @@ function bootBookNest(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootBookNest,{once:true});else bootBookNest();
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('BookNest offline shell unavailable',err)));}
-</script></body></html>
+setInterval(()=>{if(user&&!document.hidden)loadChats()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)loadChats()});</script></body></html>
