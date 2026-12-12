@@ -51,6 +51,19 @@ What it changes:
 
 Do not run `supabase/recovery-fix.sql` again. It restores the old recovery function with no attempt limit. Re-running `schema.sql` also restores the old profile policy, so run `security-recovery-profiles.sql` again after it.
 
+## Chat lock
+
+Run this after `supabase/security-recovery-profiles.sql`:
+
+1. In the SQL Editor, run `supabase/chat-lock.sql`. It is safe to run again.
+2. Deploy the `index.html` change.
+
+How it works:
+- In a chat, open the other person's name, then tap **Lock this chat** and set a password (4 to 32 characters).
+- A locked chat disappears from the chat list. To open it, type its password in **Search conversations** and press Enter. Only that visit unlocks it.
+- Opening the website again locks it again. Unlocks are kept in memory and never saved.
+- 5 wrong passwords lock password checks for 10 minutes.
+
 ## Deployment note
 
 The website source is in `index.html`. The Supabase database setup is in `supabase/schema.sql`. If the site was deployed by manually uploading files to Netlify, upload the updated `index.html` again to publish this new version.
