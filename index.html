@@ -141,11 +141,22 @@ $('gateSubmitBtn').onclick=async()=>{
 };
 $('filterChats').oninput=renderChats;$('filterChats').addEventListener('keydown',tryUnlockFromSearch);$('messageInput').addEventListener('input',()=>{if(messageChannel)messageChannel.send({type:'broadcast',event:'typing',payload:{user_id:user.id}})});async function openAccountModal(){
  const {data:hasRecovery}=await sb.rpc('booknest_has_recovery');
- modal('Account recovery','Save a recovery code so you can come back on a new phone. To restore an old account, enter its username and recovery code, then press Recover old account.','<div class="field"><label>Username</label><input id="accUsername" autocomplete="username" placeholder="Your username"></div><div class="field"><label>Recovery code</label><input id="accCode" type="password" autocomplete="off" placeholder="At least 8 characters"></div><div class="modalactions"><button class="secondary" onclick="$(\'modalHost\').innerHTML=\'\'">Cancel</button><button class="secondary" id="accRecoverBtn">Recover old account</button><button class="primary" id="accSaveBtn">Save code</button></div>');
  if(hasRecovery===true){
-  const saveBtn=$('accSaveBtn');if(saveBtn)saveBtn.remove();
-  const note=document.querySelector('#modalHost p');if(note)note.textContent='Your recovery code is already saved for this account. To restore an old account, enter its username and recovery code, then press Recover old account.';
- }else $('accSaveBtn').onclick=async()=>{
+  modal('Change recovery code','Enter your current recovery code, then choose a new username and recovery code. The old username will stop working for recovery.','<div class="field"><label>Current recovery code</label><input id="accOldCode" type="password" autocomplete="off"></div><div class="field"><label>New username</label><input id="accNewUsername" autocomplete="username" placeholder="3-24 letters, numbers or _"></div><div class="field"><label>New recovery code</label><input id="accNewCode" type="password" autocomplete="off" placeholder="At least 8 characters"></div><div class="modalactions"><button class="secondary" onclick="$(\'modalHost\').innerHTML=\'\'">Cancel</button><button class="primary" id="accChangeBtn">Change</button></div>');
+  $('accChangeBtn').onclick=async()=>{
+   const oldCode=($('accOldCode').value||'').trim();const newUsername=($('accNewUsername').value||'').trim();const newCode=($('accNewCode').value||'').trim();
+   if(!oldCode||!newUsername||!newCode)return toast('All three fields are required');
+   const {data:result,error}=await sb.rpc('booknest_change_recovery',{p_old_code:oldCode,p_new_username:newUsername,p_new_code:newCode});
+   if(error)return toast('Could not change: '+error.message);
+   if(result==='locked')return toast('Too many wrong codes. Try again after 15 minutes.');
+   if(result!=='ok')return toast('Current recovery code is incorrect');
+   $('modalHost').innerHTML='';
+   toast('Username and recovery code changed. Use the new ones from now on.');
+  };
+  return;
+ }
+ modal('Account recovery','Save a recovery code so you can come back on a new phone. To restore an old account, enter its username and recovery code, then press Recover old account.','<div class="field"><label>Username</label><input id="accUsername" autocomplete="username" placeholder="Your username"></div><div class="field"><label>Recovery code</label><input id="accCode" type="password" autocomplete="off" placeholder="At least 8 characters"></div><div class="modalactions"><button class="secondary" onclick="$(\'modalHost\').innerHTML=\'\'">Cancel</button><button class="secondary" id="accRecoverBtn">Recover old account</button><button class="primary" id="accSaveBtn">Save code</button></div>');
+ $('accSaveBtn').onclick=async()=>{
   const username=($('accUsername').value||'').trim();const code=($('accCode').value||'').trim();
   if(!username||!code)return toast('Username and recovery code are required');
   const {error}=await sb.rpc('booknest_set_recovery',{p_username:username,p_code:code});
