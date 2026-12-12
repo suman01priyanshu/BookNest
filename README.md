@@ -76,3 +76,18 @@ The website source is in `index.html`. The Supabase database setup is in `supaba
 - Stronger privacy controls and a polished installable mobile experience.
 
 The current version is the first working foundation. Media sharing and disappearing-message controls are not implemented yet.
+
+## Join code
+
+Run this after `supabase/security-recovery-profiles.sql` and `supabase/chat-lock-recovery-fix.sql` (if you ran `chat-lock.sql` earlier).
+
+1. In the SQL Editor, run `supabase/join-code.sql`. It is safe to run again.
+2. Set the code in the SQL Editor, never in chat. Use 8 to 64 characters:
+   `select public.booknest_set_join_code('your_username', 'your-code-here');`
+3. Deploy the `index.html` change.
+
+How it works:
+- Someone who opens the site with no chats sees a box to enter the code. A correct code connects them with you, and their chat appears in their list.
+- Each device that enters the code gets its own chat. After joining, the app asks them to save a recovery code, so they can come back on a new phone without the code.
+- 5 wrong codes lock all code tries for 10 minutes. The lock is shared by everyone, because each new visitor gets a new anonymous session.
+- Changing the code only affects new joins. Existing chats stay.
