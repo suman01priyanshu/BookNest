@@ -22,9 +22,9 @@ BookNest is being rebuilt as a mobile-friendly, private one-to-one messaging web
 
 Only use the public anon/publishable key in the website. **Never put the service-role key or database password in the website.**
 
-## Media retention (7 days)
+## Message retention (7 days)
 
-Photos, videos and voice notes are deleted from Storage 7 days after they were sent, or earlier if the message has its own expiry. Text messages are kept. Uploads are refused while the media bucket is above 900 MB.
+Messages are deleted 7 days after they were sent, or earlier if the message has its own expiry. Photos, videos and voice notes are removed from Storage first. Uploads are refused while the media bucket is above 900 MB.
 
 One-time setup:
 

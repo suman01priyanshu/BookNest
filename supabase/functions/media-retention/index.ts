@@ -1,7 +1,7 @@
 // BookNest media retention.
-// Deletes chat media that is older than RETENTION_DAYS, or past its own expiry,
-// from Storage through the Storage API, then clears the matching message rows.
-// Text-only messages are never touched. Captions on media stay; only the file goes.
+// Deletes chat messages older than RETENTION_DAYS, or past their own expiry.
+// Media files are removed from Storage first (through the Storage API), then the
+// message rows are cleared or deleted. Text messages follow the same rule.
 //
 // Deploy:   supabase functions deploy media-retention --no-verify-jwt
 // Secret:   supabase secrets set CRON_SECRET=<long random string>
@@ -78,6 +78,27 @@ Deno.serve(async (req) => {
       if (updError) return json({ error: 'update failed: ' + updError.message, ...totals }, 500);
       totals.cleared_attachments += clearIds.length;
     }
+
+    if (rows.length < BATCH_SIZE) break;
+  }
+
+  // 3) Text messages (and any row with no file left) past the cutoff or expiry.
+  //    Rows that still point at a file are skipped here, so step 1 handles them first.
+  for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
+    const { data: rows, error } = await admin
+      .from('messages')
+      .select('id')
+      .is('attachment_path', null)
+      .or(`created_at.lt.${cutoff},expires_at.lte.${nowIso}`)
+      .limit(BATCH_SIZE);
+
+    if (error) return json({ error: 'text query failed: ' + error.message, ...totals }, 500);
+    if (!rows || rows.length === 0) break;
+
+    const ids = rows.map((r) => r.id as string);
+    const { error: delError } = await admin.from('messages').delete().in('id', ids);
+    if (delError) return json({ error: 'text delete failed: ' + delError.message, ...totals }, 500);
+    totals.deleted_messages += ids.length;
 
     if (rows.length < BATCH_SIZE) break;
   }
